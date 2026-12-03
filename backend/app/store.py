@@ -34,13 +34,19 @@ class Store:
     def edit(self, module):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            # 新业务集合（如 cr_docket）可能尚未在 modules 表建行，先补齐再读快照。
+            db.execute(
+                "INSERT OR IGNORE INTO modules (name, records) VALUES (?, '[]')",
+                (module,),
+            )
             records = self.read(db, module)
             token = self.active.set((db, module, records))
             try:
                 yield
                 db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
+                    "INSERT INTO modules (name, records) VALUES (?, ?) "
+                    "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                    (module, json.dumps(records, ensure_ascii=False)),
                 )
             finally:
                 self.active.reset(token)

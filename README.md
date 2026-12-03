@@ -77,3 +77,51 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 结论审阅联（C-41 审阅档案）
+
+实验结论页在通用清单之外，新增独立的「结论审阅联」视图（侧边栏 `/conclusion-review`），
+并在 `/conclusion` 页顶部嵌入「结论审阅联 · 结论待审清单」同步面板。
+
+核心口径：
+
+- **同联快照**：一张审阅联在送审时锁定同一次的「结论摘要 + 方案版本 + 数据附件」，
+  存于 `cr_docket` 集合的 `snapshot`；原案卷（`conclusion` 模块 C-41）后续改动不会回写旧联。
+- **稿次独立**：同一结论编号 C-41 的旧稿 A（FA-C41 V2 + 附件 A，其中 A-2 平行样复核记录在途）
+  与更正版 B（FA-C41 V3 + 附件 B）是两张联（`YL-C41-A` / `YL-C41-B`），
+  各有独立领件回执（`LJ-C41-A-001` 等，含恢复令牌）。
+- **幂等送审**：相同 `idempotency_key` 或相同快照指纹的重复提交（含重试）只复用同一张联，
+  并记录「提交重试」事件；内容不同的新稿一定生成新联。
+- **领件恢复**：评审员在领件视图领取后生成回执令牌；刷新/重新联网后用
+  `GET /api/conclusion-review/claims/by-token/{token}` 恢复原稿、已读进度与回执。
+- **缺件明示**：快照中 `available=false` 或状态为在途/缺失的附件进入 `missing_attachments`，
+  视图逐项给出编号与名称（如「附件A-2：平行样复核记录.pdf（在途）」）。
+- **结论同步**：评审在回执上提交「通过 / 退回补件」（可逐项列退回材料），
+  联状态与 `latest_verdict` 写入聚合；`GET /api/conclusion-review/board` 的
+  `conclusions[].drafts[]` 把结果按稿次同步到结论待审清单——针对旧稿 A 的退回不会落到新稿 B，
+  新稿在退回后仍可被下一次领取。
+- **负责人补件**：`POST /api/conclusion-review/conclusions/{结论编号}/supplements`
+  在原案卷追加补交附件与补交记录，并在对应（最近被退回的）联上留痕；旧联快照保持送审时模样。
+
+主要接口（前缀 `/api/conclusion-review`，路由先于通用 `/api/{module}` 注册）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/board` | 结论待审清单聚合（案卷、各稿次联、回执、退回、事件） |
+| GET | `/dockets` | 审阅联列表（可按 conclusion_no/status/keyword 过滤、分页） |
+| POST | `/submissions` | 送审/重试（幂等去重，返回 `duplicated` 与联） |
+| GET | `/dockets/{id}` | 联详情（冻结快照 + 缺件清单 + 回执 + 流转事件） |
+| POST | `/dockets/{id}/claims` | 领取签收，生成领件回执 |
+| GET | `/claims` | 回执列表（可按 reviewer/docket_id/conclusion_no 过滤） |
+| GET | `/claims/by-token/{token}` | 凭回执令牌断线恢复原稿 |
+| POST | `/dockets/{id}/claims/{cid}/progress` | 保存附件已读进度 |
+| POST | `/dockets/{id}/claims/{cid}/verdict` | 提交通过 / 退回补件 |
+| POST | `/conclusions/{no}/supplements` | 负责人回原案卷补交附件 |
+| POST | `/demo/reset-c41` | 恢复 C-41 题面开场场景 |
+
+领域逻辑在 `backend/app/services/review_docket.py`，标准场景数据在
+`backend/app/review_scenario.py`；端到端不变量测试见
+`backend/tests/test_review_docket.py`（9 个用例，使用临时 sqlite 隔离）。
+前端入口为 `frontend/src/views/ReviewDocketView.vue` 与
+`frontend/src/components/ReviewDocketDetail.vue`，结论页面板为
+`frontend/src/views/conclusion/ConclusionReviewPanel.vue`。

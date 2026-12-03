@@ -15,6 +15,9 @@
       </div>
     </header>
 
+    <!-- 实验结论页：结论审阅联同步的待审清单（稿次级退回 + 领件状态） -->
+    <ConclusionReviewPanel v-if="meta.key === 'conclusion'" />
+
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -96,6 +99,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
+import ConclusionReviewPanel from '@/views/conclusion/ConclusionReviewPanel.vue'
 import {
   createEntry,
   downloadEntries,

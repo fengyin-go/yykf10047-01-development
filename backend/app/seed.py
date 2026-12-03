@@ -1,7 +1,15 @@
 """示例数据：每个模块给几条不同状态的记录，方便起服务后立刻看到内容。"""
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any
+
+from app.review_scenario import (
+    CASE_FILE,
+    PROTOCOL_V2,
+    PROTOCOL_V3,
+    seed_review_rows,
+)
 
 SEED_ROWS: dict[str, list[dict[str, Any]]] = {
     "project": [{'id': 1,
@@ -605,3 +613,8 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
   '负责人': '同行评审样例3',
   '附注': '同行评审样例3'}]
 }
+
+# ---- C-41 结论审阅联场景：原案卷、V2/V3 方案版本与开场审阅联（旧稿 A）----
+SEED_ROWS["conclusion"].append(deepcopy(CASE_FILE))
+SEED_ROWS["protocol"].extend([deepcopy(PROTOCOL_V2), deepcopy(PROTOCOL_V3)])
+SEED_ROWS.update(seed_review_rows())
